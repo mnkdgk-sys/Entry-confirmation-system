@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>実験室 入室QR</title>
+<script src="config.js" onerror="document.body.innerHTML='<div style=\'font-family:sans-serif;padding:40px;text-align:center;color:#fff\'><h2 style=\'color:#FCA5A5\'>⚠️ config.js が見つかりません</h2><p style=\'margin-top:12px;opacity:.7\'>config_ex.js をコピーして config.js にリネームし、認証情報を入力してください。</p></div>'"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1e1b4b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+h1{font-size:clamp(20px,4vw,36px);font-weight:800;margin-bottom:4px}
+.sub{font-size:clamp(13px,2.5vw,18px);opacity:.6;margin-bottom:32px}
+.qr-box{background:#fff;border-radius:20px;padding:clamp(16px,3vw,32px);display:inline-block;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#qrcode{display:flex;align-items:center;justify-content:center}
+#qrcode canvas, #qrcode img{width:clamp(200px,40vw,360px)!important;height:clamp(200px,40vw,360px)!important}
+.info{margin-top:28px;font-size:clamp(13px,2vw,16px);opacity:.7}
+.exp{font-size:clamp(12px,1.8vw,15px);opacity:.5;margin-top:6px}
+.status{margin-top:24px;padding:12px 24px;border-radius:12px;font-size:clamp(14px,2.5vw,18px);font-weight:700;display:inline-block}
+.status.ok{background:rgba(16,185,129,.2);border:2px solid #10B981;color:#6EE7B7}
+.status.err{background:rgba(239,68,68,.2);border:2px solid #EF4444;color:#FCA5A5}
+.clock{font-size:clamp(24px,5vw,48px);font-weight:800;font-variant-numeric:tabular-nums;margin-bottom:8px;letter-spacing:2px}
+.date-str{font-size:clamp(14px,2.5vw,22px);opacity:.7;margin-bottom:32px}
+.reload-btn{margin-top:20px;padding:10px 28px;border-radius:10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.reload-btn:hover{background:rgba(255,255,255,.2)}
+</style>
+</head>
+<body>
+<div class="clock" id="clock">00:00</div>
+<div class="date-str" id="dateStr"></div>
+<h1>🔬 実験室入室QR</h1>
+<p class="sub">スマホのカメラでQRコードを読み取って入室記録してください</p>
+
+<div id="qrBox" class="qr-box">
+  <div id="qrcode"></div>
+</div>
+
+<div id="statusMsg" class="status" style="display:none"></div>
+<div class="exp" id="expLabel"></div>
+<div class="info">このページのURLを他の人に教えないでください</div>
+<button class="reload-btn" onclick="init()">🔄 再読み込み</button>
+
+<script>
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('dateStr').textContent =
+    now.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+}
+
+async function init() {
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  const today = todayStr();
+  const { data: tokenRec } = await sb.from('qr_tokens')
+    .select('*').eq('date', today).maybeSingle();
+
+  const statusEl = document.getElementById('statusMsg');
+  const expEl    = document.getElementById('expLabel');
+  const qrEl     = document.getElementById('qrcode');
+  qrEl.innerHTML = '';
+
+  if (!tokenRec) {
+    statusEl.textContent = '今日のQRコードがまだ生成されていません';
+    statusEl.className   = 'status err';
+    statusEl.style.display = 'inline-block';
+    document.getElementById('qrBox').style.display = 'none';
+    return;
+  }
+
+  document.getElementById('qrBox').style.display = 'inline-block';
+  statusEl.style.display = 'none';
+
+  const url = `${APP_URL}/?token=${tokenRec.token}`;
+  new QRCode(qrEl, { text: url, width: 360, height: 360, correctLevel: QRCode.CorrectLevel.M });
+
+  const exp = new Date(tokenRec.expires_at);
+  expEl.textContent = `有効期限: ${exp.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}`;
+
+  // 日付変わったら自動リロード
+  const msUntilMidnight = new Date().setHours(24, 0, 0, 0) - Date.now();
+  setTimeout(() => location.reload(), msUntilMidnight + 1000);
+}
+
+init();
+</script>
+</body>
+</html>

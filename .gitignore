@@ -1,0 +1,15 @@
+# config.js はSupabaseのanon key（公開前提のキー）を含むため
+# コミットしても安全。セキュリティはSupabaseのRLSポリシーで担保。
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+legacy/
+
+# macOS
+.DS_Store
+
+# データベース
+*.db
+*.sqlite
